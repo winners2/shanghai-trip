@@ -97,6 +97,11 @@ button{cursor:pointer}
 .nt{font-size:14px;color:var(--mute)}
 .shop .x{margin-left:auto;min-width:44px;min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
 .foot{color:var(--mute);font-size:13px;padding:24px 0 60px}
+.list>.stop,.shop>li{transition:transform .18s ease}
+.canDrag>*{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.lift{z-index:3;transition:none!important;background:var(--bg);box-shadow:0 14px 34px #0003;border-radius:14px;outline:2px solid var(--c)}
+body.dragging{-webkit-user-select:none;user-select:none;cursor:grabbing}
+.hint{margin:4px 0 0;font-size:14px;color:var(--c);font-weight:700}
 </style>
 <main class="wrap" id="main"></main>
 
@@ -140,9 +145,10 @@ function norm(d) {
   d.days = d.days || []; d.shop = d.shop || [];
   d.days.forEach(day => { day.id ||= uid(); day.items = day.items || []; day.items.forEach(i => i.id ||= uid()); });
   d.shop.forEach(i => i.id ||= uid());
+  if (!d.days.some(x => x.wish)) d.days.push({ id: "wish", label: "가고 싶은 곳", theme: "맛집 · 명소 담아두기", pool: true, wish: true, items: [] });
   return d;
 }
-const col = i => S.days[i]?.pool ? "#a0702a" : COLORS[i % COLORS.length];
+const col = i => S.days[i]?.wish ? "#00857c" : S.days[i]?.pool ? "#a0702a" : COLORS[i % COLORS.length];
 const mins = t => { const m = /(\d{1,2}):(\d{2})/.exec(t || ""); return m ? +m[1] * 60 + +m[2] : 99999; };
 const hhmm = () => { const d = new Date(); return String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0"); };
 try { const t = localStorage.getItem(LS + "-tab"); if (t) tab = t === "shop" ? "shop" : +t; } catch (e) {}
@@ -172,9 +178,10 @@ function render() {
   if (!S) return;
   if (tab !== "shop" && !S.days[tab]) tab = 0;
   const done = S.shop.filter(i => i.done).length;
-  $("#tabs").innerHTML = S.days.map((d, i) =>
-    `<button class="tab${tab === i ? " on" : ""}" data-tab="${i}" style="--c:${col(i)}"><b>${esc(d.label)}</b><small>${esc(d.theme)}</small></button>`).join("") +
-    `<button class="tab${tab === "shop" ? " on" : ""}" data-tab="shop" style="--c:#d6006f"><b>쇼핑</b><small>${done} / ${S.shop.length} 구매</small></button>`;
+  const tb = (d, i) => `<button class="tab${tab === i ? " on" : ""}" data-tab="${i}" style="--c:${col(i)}"><b>${esc(d.label)}</b><small>${d.wish ? `${d.items.length}곳 담음` : esc(d.theme)}</small></button>`;
+  $("#tabs").innerHTML = S.days.map((d, i) => d.wish ? "" : tb(d, i)).join("") +
+    `<button class="tab${tab === "shop" ? " on" : ""}" data-tab="shop" style="--c:#d6006f"><b>쇼핑</b><small>${done} / ${S.shop.length} 구매</small></button>` +
+    S.days.map((d, i) => d.wish ? tb(d, i) : "").join("");
   document.documentElement.style.setProperty("--c", tab === "shop" ? "#d6006f" : col(tab));
   $("#main").innerHTML = tab === "shop" ? shopView() : dayView();
   $("#edbtn").setAttribute("aria-pressed", edit);
@@ -187,8 +194,9 @@ function dayView() {
   return `<div class="dh"><h2>${esc(d.label)}</h2><p>${esc(d.theme)}</p>
     <div class="tools"><button class="chip" data-act="all">${allOpen ? "모두 접기" : "모두 펼치기"}</button>
     ${edit ? `${d.pool ? "" : `<button class="chip" data-act="sort">시간순 정렬</button>`}<button class="chip" data-act="dayedit">제목 수정</button>` : ""}</div></div>
-    ${d.items.length ? `<ol class="list">${d.items.map((it, k) => stop(it, k, d)).join("")}</ol>` : `<p class="empty-day">아직 일정이 없어요. 편집을 눌러 추가해 보세요.</p>`}
-    ${edit ? `<button class="add" data-act="add">+ 일정 추가</button>` : ""}
+    ${(edit || d.wish) && d.items.length > 1 ? `<p class="hint">일정을 꾹 누른 채 위아래로 끌면 순서가 바뀌어요</p>` : ""}
+    ${d.items.length ? `<ol class="list${edit || d.wish ? " canDrag" : ""}">${d.items.map((it, k) => stop(it, k, d)).join("")}</ol>` : `<p class="empty-day">${d.wish ? "아직 담은 곳이 없어요. 아래 버튼으로 맛집이나 명소를 추가해 보세요." : "아직 일정이 없어요. 편집을 눌러 추가해 보세요."}</p>`}
+    ${edit || d.wish ? `<button class="add" data-act="add">${d.wish ? "+ 맛집 · 명소 담기" : "+ 일정 추가"}</button>` : ""}
     <p class="foot">일정을 누르면 팁이 펼쳐지고, 다시 누르면 접혀요. 중국어 표기를 누르면 바로 복사돼요.</p>`;
 }
 
@@ -206,13 +214,13 @@ function stop(it, k, d) {
       </button>
       ${parts.length ? `<div class="cns">${parts.map(p => `<button class="cn" data-act="copy" data-cn="${esc(p)}"><span lang="zh">${esc(p)}</span><i>복사</i></button>`).join("")}</div>` : ""}
       ${isOpen && has ? `<div class="more">${it.tip ? `<div class="tip">${linkify(it.tip)}</div>` : ""}${it.cost ? `<div class="cost">💰 ${esc(it.cost)}</div>` : ""}${it.map ? `<div class="maps">${maps(it.map)}</div>` : ""}</div>` : ""}
-      ${edit ? `<div class="ed"><button data-act="up" aria-label="위로" ${k ? "" : "disabled"}>↑</button><button data-act="down" aria-label="아래로" ${k < d.items.length - 1 ? "" : "disabled"}>↓</button><button class="grow" data-act="edit">수정</button></div>` : ""}
+      ${edit || d.wish ? `<div class="ed"><button data-act="up" aria-label="위로" ${k ? "" : "disabled"}>↑</button><button data-act="down" aria-label="아래로" ${k < d.items.length - 1 ? "" : "disabled"}>↓</button><button class="grow" data-act="edit">수정</button></div>` : ""}
     </div></li>`;
 }
 
 function shopView() {
   return `<div class="dh"><h2>쇼핑 리스트</h2><p>산 것은 눌러서 체크 — 동생 화면에도 같이 표시돼요</p></div>
-  <ul class="shop">${S.shop.map(i => `<li class="${i.done ? "done" : ""}" data-id="${i.id}">
+  ${edit ? `<p class="hint">꾹 누른 채 끌면 순서가 바뀌어요</p>` : ""}<ul class="shop${edit ? " canDrag" : ""}">${S.shop.map(i => `<li class="${i.done ? "done" : ""}" data-id="${i.id}">
     <button class="ck" data-act="check" aria-label="구매 체크" aria-pressed="${!!i.done}"></button>
     <div><div><span class="sc">${esc(i.cat)}</span><span class="nm">${esc(i.name)}</span></div><div class="nt">${esc(i.note)}</div></div>
     ${edit ? `<button class="x" data-act="shopdel" aria-label="삭제">✕</button>` : ""}</li>`).join("")}</ul>
@@ -241,19 +249,19 @@ $("#sheet").addEventListener("click", e => { if (e.target.id === "sheet") { $("#
 function editItem(di, k, isNew) {
   const d = S.days[di], it = isNew ? { id: uid(), time: "", move: "", place: "", cn: "", tip: "", cost: "", map: "" } : d.items[k];
   const fields = [
-    ...(d.pool ? [{ k: "move", l: "분류", ph: "맛집, 카페, 관광지…" }] : [{ k: "time", l: "시간", ph: "13:30" }, { k: "move", l: "이동", ph: "🚶 약 10분" }]),
+    ...(d.pool ? [{ k: "move", l: "분류", ph: "맛집, 카페, 관광지…" }, ...(d.wish ? [{ k: "cost", l: "예상 비용 · 가격" }] : [])] : [{ k: "time", l: "시간", ph: "13:30" }, { k: "move", l: "이동", ph: "🚶 약 10분" }]),
     { k: "place", l: "장소" },
     { k: "cn", l: "중국어 표기", zh: true, h: "여러 곳이면 ' / ' 로 나누면 각각 복사 버튼이 생겨요" },
     { k: "tip", l: "내용 · 팁", t: "area", rows: 7 },
     ...(d.pool ? [] : [{ k: "cost", l: "예상 비용" }]),
     { k: "map", l: "지도 링크", t: "area", rows: 3, h: "한 줄에 하나씩 — 이름 뒤에 주소를 붙이면 버튼 이름이 돼요" },
-    { k: "day", l: "어느 날 일정", t: "sel", opts: S.days.map((x, i) => [i, `${x.label} · ${x.theme}`]) }
+    { k: "day", l: d.wish ? "어디에 둘까요 (일정으로 옮기기)" : "어느 날 일정", t: "sel", opts: S.days.map((x, i) => [i, `${x.label} · ${x.theme}`]) }
   ];
-  sheet(isNew ? "일정 추가" : "일정 수정", fields, { ...it, day: di }, o => {
+  sheet(isNew ? (d.wish ? "맛집 · 명소 담기" : "일정 추가") : "수정", fields, { ...it, day: di }, o => {
     const to = +o.day; delete o.day;
     Object.assign(it, o);
     if (isNew) { if (to === di) d.items.push(it); else S.days[to].items.push(it); }
-    else if (to !== di) { d.items.splice(k, 1); S.days[to].items.push(it); toast(`${S.days[to].label}(으)로 옮겼어요`); }
+    else if (to !== di) { if (d.pool && !S.days[to].pool) it.move = ""; d.items.splice(k, 1); S.days[to].items.push(it); toast(`${S.days[to].label}(으)로 옮겼어요`); }
     commit();
   }, isNew ? null : () => {
     d.items.splice(k, 1); commit();
@@ -271,6 +279,7 @@ $("#tabs").addEventListener("click", e => {
 $("#edbtn").addEventListener("click", () => { edit = !edit; render(); });
 
 $("#main").addEventListener("click", e => {
+  if (noClick) { e.preventDefault(); return; }
   const b = e.target.closest("[data-act]"); if (!b) return;
   const act = b.dataset.act, li = b.closest("[data-id]"), id = li?.dataset.id;
   if (act === "copy") return copy(b.dataset.cn);
@@ -294,6 +303,73 @@ $("#main").addEventListener("click", e => {
   if (act === "sort") { const before = d.items.slice(); d.items.sort((a, b) => mins(a.time) - mins(b.time)); commit(); toast("시간순으로 정렬했어요", "되돌리기", () => { d.items = before; commit(); }); }
   if (act === "dayedit") sheet("제목 수정", [{ k: "label", l: "이름" }, { k: "theme", l: "테마" }], d, o => { Object.assign(d, o); commit(); });
 });
+
+/* ---------- 꾹 눌러 끌기 ---------- */
+let press = null, drag = null, noClick = false, lastTouch = 0;
+function startPress(e, pt) {
+  const li = e.target.closest(".canDrag > li"); if (!li) return;
+  if (e.target.closest("input,textarea,select,a")) return;
+  const y = pt.clientY;
+  press = { li, x0: pt.clientX, y0: y, t: setTimeout(() => lift(y), 380) };
+}
+function cancelPress() { if (press) { clearTimeout(press.t); press = null; } }
+function lift(y) {
+  const li = press.li, els = [...li.parentElement.children], from = els.indexOf(li);
+  press = null;
+  const rects = els.map(el => el.getBoundingClientRect());
+  drag = { li, els, from, to: from, y0: y, sy: scrollY, rects, h: rects[from].height, lastY: y, raf: 0 };
+  li.classList.add("lift"); document.body.classList.add("dragging");
+  try { navigator.vibrate && navigator.vibrate(25); } catch (e) {}
+  autoScroll();
+}
+function moveDrag(y) {
+  const g = drag; g.lastY = y;
+  const dy = y - g.y0 + (scrollY - g.sy), r = g.rects;
+  g.li.style.transform = `translateY(${dy}px) scale(1.02)`;
+  const c = r[g.from].top + r[g.from].height / 2 + dy;
+  let to = g.from;
+  for (let i = 0; i < g.from; i++) if (c < r[i].top + r[i].height / 2) { to = i; break; }
+  if (to === g.from) for (let i = r.length - 1; i > g.from; i--) if (c > r[i].top + r[i].height / 2) { to = i; break; }
+  g.to = to;
+  g.els.forEach((el, i) => {
+    if (i === g.from) return;
+    const s = g.from < to && i > g.from && i <= to ? -g.h : to < g.from && i >= to && i < g.from ? g.h : 0;
+    el.style.transform = s ? `translateY(${s}px)` : "";
+  });
+}
+function autoScroll() {
+  if (!drag) return;
+  const y = drag.lastY, top = 150, bot = innerHeight - 70;
+  const v = y < top ? -(top - y) / 5 : y > bot ? (y - bot) / 5 : 0;
+  if (v) { scrollBy(0, v); moveDrag(y); }
+  drag.raf = requestAnimationFrame(autoScroll);
+}
+function endDrag() {
+  const g = drag; drag = null; cancelAnimationFrame(g.raf);
+  g.els.forEach(el => el.style.transform = "");
+  g.li.classList.remove("lift"); document.body.classList.remove("dragging");
+  noClick = true; setTimeout(() => noClick = false, 400);
+  if (g.from === g.to) return;
+  const arr = tab === "shop" ? S.shop : S.days[tab].items;
+  const [it] = arr.splice(g.from, 1); arr.splice(g.to, 0, it);
+  commit();
+}
+const M = $("#main");
+M.addEventListener("touchstart", e => { lastTouch = Date.now(); if (e.touches.length === 1) startPress(e, e.touches[0]); else cancelPress(); }, { passive: true });
+M.addEventListener("touchmove", e => {
+  const t = e.touches[0];
+  if (drag) { e.preventDefault(); moveDrag(t.clientY); }
+  else if (press && Math.hypot(t.clientX - press.x0, t.clientY - press.y0) > 8) cancelPress();
+}, { passive: false });
+const touchEnd = () => { lastTouch = Date.now(); cancelPress(); if (drag) endDrag(); };
+M.addEventListener("touchend", touchEnd); M.addEventListener("touchcancel", touchEnd);
+M.addEventListener("contextmenu", e => { if (press || drag || e.target.closest(".canDrag")) e.preventDefault(); });
+M.addEventListener("mousedown", e => { if (e.button === 0 && Date.now() - lastTouch > 800) startPress(e, e); });
+window.addEventListener("mousemove", e => {
+  if (drag) moveDrag(e.clientY);
+  else if (press && Math.hypot(e.clientX - press.x0, e.clientY - press.y0) > 8) cancelPress();
+});
+window.addEventListener("mouseup", () => { if (Date.now() - lastTouch < 800) return; cancelPress(); if (drag) endDrag(); });
 
 async function copy(t) {
   let ok = false;
@@ -321,7 +397,7 @@ async function push() {
 }
 
 async function pull(first) {
-  if (!first && (saving || dirty || !$("#sheet").hidden || document.hidden)) return;
+  if (!first && (press || drag || saving || dirty || !$("#sheet").hidden || document.hidden)) return;
   try {
     const r = await (await fetch(API_URL + (API_URL.includes("?") ? "&" : "?") + "t=" + Date.now())).json();
     if (r.data == null) { if (first) { S = norm(clone(SEED)); ver = r.version || 0; render(); dirty = true; push(); } return; }
