@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>상하이 여행 일정</title>
+<meta name="claude:search" content="상하이 여행 일정을 날짜별로 보고 함께 고치는 웹앱. 장소마다 중국어 표기를 한 번에 복사하는 버튼이 있고, 일정을 누르면 팁이 펼쳐진다. 지하철 노선도처럼 시간과 역 점이 이어진 일정표 모양이며, 쇼핑 체크리스트도 있다.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;800&family=Noto+Sans+SC:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 여행 중 한 손으로 쓰는 실용 도구, 밝고 또렷하게
+   IDEA: 상하이 지하철 노선도 — 하루가 한 노선, 일정 하나가 역 하나
+   PICTURE: 굵은 노선 색 세로줄 위 역 점과 크게 걸린 시간
+   COLOUR and TYPE: 흰 바탕, 날마다 상하이 메트로 노선색 한 가지, Noto Sans KR / SC
+   LAYOUT: 상단 고정 날짜 탭, 아래 한 줄 타임라인, 편집은 아래에서 올라오는 시트 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101317);--ink:light-dark(#15181c,#eef1f4);--mute:light-dark(#5d6670,#9aa5b0);--line:light-dark(#e6e9ed,#262c33);--soft:light-dark(#f4f6f8,#181d23);--c:#e4002b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+[lang=zh]{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--c);outline-offset:2px}
+.wrap{max-width:760px;margin:0 auto;padding:0 max(4vw,14px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:10px;padding-top:12px}
+.bar h1{font-size:22px;line-height:1.1;margin:0;font-weight:800;flex:1}
+.st{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.st::before{content:"";width:8px;height:8px;border-radius:50%;background:#9aa5b0}
+.st.ok::before{background:#21a366}.st.warn::before{background:#f5b700}.st.bad::before{background:#e4002b}
+.edbtn{min-height:44px;padding:0 16px;border-radius:22px;border:2px solid var(--ink);background:none;font-weight:700}
+.edbtn[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding:12px 0;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;display:grid;text-align:left;min-height:52px;padding:6px 14px;border-radius:12px;border:2px solid var(--line);background:var(--bg);border-top:5px solid var(--c)}
+.tab b{font-size:15px}.tab small{font-size:12px;color:var(--mute);max-width:9.5em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tab.on{background:var(--c);border-color:var(--c);color:#fff}.tab.on small{color:#ffffffd0}
+.banner{margin:14px 0 0;padding:12px 14px;border-radius:12px;background:light-dark(#fff6d6,#2c2610);font-size:14px}
+</style>
+<header class="top"><div class="wrap">
+  <div class="bar"><h1>상하이 여행</h1><span class="st" id="st">불러오는 중…</span><button class="edbtn" id="edbtn" aria-pressed="false">편집</button></div>
+  <nav class="tabs" id="tabs" aria-label="날짜"></nav>
+</div></header>
+
+<style>
+.dh{padding:22px 0 8px;display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 14px}
+.dh h2{margin:0;font-size:clamp(30px,7vw,44px);line-height:1.05;font-weight:800;color:var(--c);flex:1 1 100%}
+.dh p{margin:0;font-size:17px;font-weight:600;flex:1 1 100%}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+.chip{min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:var(--soft);font-size:14px;font-weight:600}
+.list{list-style:none;margin:8px 0 0;padding:0}
+.stop{display:grid;grid-template-columns:62px 22px minmax(0,1fr);position:relative}
+.t{font-size:20px;font-weight:800;text-align:right;padding:14px 4px 0 0;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.2}
+.t.empty{color:var(--mute);font-weight:400}
+.t .cat{font-size:12px;font-weight:700;color:var(--c);white-space:normal}
+.dot{position:relative}
+.dot::before{content:"";position:absolute;left:8px;top:0;bottom:0;width:6px;background:var(--c)}
+.stop:first-child .dot::before{top:18px}.stop:last-child .dot::before{bottom:auto;height:24px}
+.dot::after{content:"";position:absolute;left:1px;top:16px;width:20px;height:20px;border-radius:50%;background:var(--bg);border:5px solid var(--c);box-sizing:border-box}
+.body{padding:8px 0 18px 10px;border-bottom:1px solid var(--line)}
+.head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;width:100%;text-align:left;background:none;border:0;padding:6px 0;min-height:44px}
+.place{font-size:18px;font-weight:800;line-height:1.3;flex:1 1 auto}
+.move{font-size:13px;color:var(--mute);white-space:nowrap}
+.chev{width:28px;height:28px;border-radius:50%;background:var(--soft);display:grid;place-items:center;flex:none;margin-left:auto}
+.chev::before{content:"";width:8px;height:8px;border:solid var(--ink);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);transition:transform .2s}
+.open .chev::before{transform:translateY(2px) rotate(-135deg)}
+.cns{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.cn{display:inline-flex;align-items:center;gap:8px;min-height:40px;max-width:100%;padding:4px 6px 4px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--c) 45%,var(--line));background:color-mix(in srgb,var(--c) 7%,var(--bg));text-align:left}
+.cn span{font-size:16px;font-weight:700;overflow-wrap:anywhere}
+.cn i{font-style:normal;font-size:12px;font-weight:700;background:var(--c);color:#fff;border-radius:7px;padding:4px 8px;white-space:nowrap}
+.more{margin-top:12px;padding:14px;border-radius:12px;background:var(--soft);font-size:15px}
+.tip{white-space:pre-wrap;overflow-wrap:anywhere}
+.tip a{color:var(--c)}
+.cost{margin-top:10px;font-weight:700}
+.maps{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.maps a{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border-radius:20px;background:var(--bg);border:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:14px;font-weight:600}
+.maps .note{font-size:14px;color:var(--mute);align-self:center}
+.ed{display:flex;gap:6px;margin-top:10px}
+.ed button{min-width:44px;min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:700}
+.ed button:disabled{opacity:.35}
+.ed .grow{margin-left:auto;padding:0 16px}
+.add{width:100%;min-height:52px;margin:16px 0;border-radius:12px;border:2px dashed var(--c);background:none;color:var(--c);font-weight:800}
+.empty-day{padding:30px 0;color:var(--mute)}
+.shop{list-style:none;margin:8px 0 0;padding:0}
+.shop li{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.ck{flex:none;width:30px;height:30px;border-radius:8px;border:2px solid var(--c);background:none;display:grid;place-items:center;margin-top:2px}
+.ck::after{content:"";width:8px;height:14px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg) translate(-1px,-1px);opacity:0}
+.done .ck{background:var(--c)}.done .ck::after{opacity:1}
+.done .nm{text-decoration:line-through;color:var(--mute)}
+.nm{font-weight:700}.sc{font-size:12px;font-weight:700;color:var(--c);margin-right:6px}
+.nt{font-size:14px;color:var(--mute)}
+.shop .x{margin-left:auto;min-width:44px;min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+.foot{color:var(--mute);font-size:13px;padding:24px 0 60px}
+</style>
+<main class="wrap" id="main"></main>
+
+<style>
+.sheet{position:fixed;inset:0;z-index:20;background:#0008;display:flex;align-items:flex-end;justify-content:center}
+.sheet[hidden]{display:none}
+.sheet form{background:var(--bg);width:min(640px,100%);max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:20px max(4vw,16px) 24px;animation:up .2s ease-out}
+@keyframes up{from{transform:translateY(30px);opacity:0}}
+.sheet h3{margin:0 0 12px;font-size:20px}
+.sheet label{display:block;margin-bottom:12px;font-size:14px;font-weight:700}
+.sheet input,.sheet textarea,.sheet select{display:block;width:100%;margin-top:4px;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--soft);font-weight:400}
+.sheet textarea{resize:vertical;line-height:1.5}
+.sheet small{display:block;font-weight:400;color:var(--mute);margin-top:3px}
+.acts{display:flex;gap:8px;margin-top:6px;position:sticky;bottom:-24px;background:var(--bg);padding:10px 0 4px}
+.acts button{min-height:46px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--soft);font-weight:700}
+.acts .pri{background:var(--ink);color:var(--bg);border-color:var(--ink);margin-left:auto}
+.acts .danger{color:#d0021b}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:30;width:max-content;max-width:calc(100% - 28px);display:flex;align-items:center;gap:12px;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:14px;font-size:15px;box-shadow:0 8px 30px #0004}
+.toast[hidden]{display:none}
+.toast button{background:none;border:0;color:inherit;font-weight:800;text-decoration:underline;min-height:36px;white-space:nowrap}
+</style>
+<div class="sheet" id="sheet" hidden><form id="form"></form></div>
+<div class="toast" id="toast" role="status" hidden><span id="tmsg"></span><button id="tbtn" hidden></button></div>
+
+<script>
+{
+// ▼ 구글 Apps Script 웹 앱 URL을 따옴표 안에 붙여넣으세요 (비워두면 이 기기에만 저장)
+const API_URL = "https://script.google.com/macros/s/AKfycbzEsOX0SaHZE8XfWj_OG67Uc5c4v5Vx72O85fd89wjHGHkYgcp6ncNaSrlTtMzqUEALmQ/exec";
+
+const SEED = {"days": [{"label": "Day1", "theme": "상하이 도착 & 와이탄 시내 구경", "items": [{"time": "09:45", "move": "✈️ 도착", "place": "푸동공항", "cn": "浦东机场", "tip": "• 공항에서 시내까지 : 지하철2호선\n浦东国际机场站(푸둥궈지지창 역, 푸동국제공항역) → 南京东路站(난징둥루 역, 난징동루역)\n시내 중심까지 약 65분, 요금은 7위안(약 1,400원) 정도예요. \n열차에 따라 广兰路(광란루) 역에서 갈아타야 할 수 있어요. 공항 쪽 연장 구간과 기존 2호선이 광란루역에서 나뉘어, 그럴 때는 맞은편 플랫폼에서 오는 열차를 타면 돼요.", "cost": "", "map": "https://surl.amap.com/6DgpA0eY1eE"}, {"time": "11:00", "move": "🚕 약 60분", "place": "숙소 체크인", "cn": "唯庭轻居酒店(上海外滩南京东路地铁站店)", "tip": "", "cost": "", "map": "JI호텔 https://surl.amap.com/1zs4MkO1y6uK\n브로드웨이 맨션 https://surl.amap.com/jub2BHov6xQ"}, {"time": "12:00", "move": "🚶 10~15분", "place": "장씨네 게살국수 (뉴월드 다이마루 백화점)", "cn": "庄氏隆兴", "tip": "• 상하이 가성비 게살 국수 맛집! 여러 지점 O\n• 무난하게 괜찮았던 게살 국수로, 다른 후기 찾아보니 어딜가나 맛 비슷하다고 해요! 게살 국수 가격대가 꽤 나가는 편으로, 장씨네가 가성비 괜찮은 곳이니 여기 추천드려요!\n• 샤오롱바오는 게살 단독보단 고기/새우 섞인게 더 맛있었어요!\n• 따종디엔핑 쿠폰 있으니 검색해 보기\n• 💰 가격 : 2인 3.5만~4만원", "cost": "2인 3.5~4만원", "map": "https://surl.amap.com/jyqFJcyq7qZ"}, {"time": "13:00", "move": "같은 백화점", "place": "헤이티 / 루이싱 커피", "cn": "喜茶 / 瑞幸咖啡", "tip": "• 상하이에서는 식후 1일 1차 필수!\n• 위챗 미니프로그램으로 미리 주문해두면 줄 서지 않고 바로 픽업 가능\n• 따종이나 메이투안에서 할인 받아서 사기\n• 헤이티 : 치즈폼 과육 포도 강추\n• 루이씽 : 코코넛 라떼 강추\n• 💰 가격 : 3천원 내외", "cost": "3천원 내외", "map": "헤이티 https://surl.amap.com/adVHY2O51T2\n루이싱 https://surl.amap.com/jCCmed8796m"}, {"time": "13:30", "move": "🚶 약 5분", "place": "난징동루 거리 구경, 치이카와 1차 토벌", "cn": "南京东路", "tip": "• 미니소 / 탑토이 / 팝마트 등 각종 쇼핑, 기념품 샵 가득\n• 치이카와 샵, 치이카와 클리닉, 자카미\n• 쑥떡 / 나비파이 등 간식 맛보기", "cost": "", "map": "https://surl.amap.com/2OzchHMEeIr"}, {"time": "16:30", "move": "", "place": "치이카와 라멘 부타(상하이 난징둥루 홍이국제광장 5층)", "cn": "Chiikawa拉面豚(上海店)", "tip": "위치: 상하이 홍이국제광장 5층(S503B/S504)이며, 고덕지도 '上海市黄浦区南京东路299号宏伊国际广场5楼'로 검색\n예약: 위챗(WeChat) 미니프로그램 '色拉酱的时光门'을 통해 예약하며, 1인석과 2인석을 선택\n입장: 예약 시 생성된 QR코드를 직원에게 보여주고 입장하며, 입장 시 메뉴와 굿즈를 미리 주문·결제\n라멘: 사이즈에 따라 캐릭터가 달라지며, 치이카와(미니/S), 하치와레(소/M), 우사기(대/L)로 구분\n특전: 음료 주문 시 캐릭터 랜덤 카드를 1장 증정하며, 라멘 사이즈에 따라 스티커가 제공", "cost": "", "map": "https://surl.amap.com/1j1cvLBsq3tW"}, {"time": "17:30", "move": "🚶 약 15분", "place": "와이탄", "cn": "外滩", "tip": "• 불 켜지는 순간이 가장 예쁘니 시간 맞춰 방문 추천\n• 시계탑(강해관: 江海关) 앞 횡단보도가 메인 포토존\n• 와이탄 점등/소등 시간⭐️\n→ 동계 (11월~4월): 18:00 점등 / 22:00 소등\n→ 하계 (5월~10월): 19:00 점등 / 23:00 소등\n→ 방문 일정에 따라 다를 수 있으니 최신 리뷰 꼭 확인해보고 미리 방문해 있기!", "cost": "", "map": "와이탄 https://surl.amap.com/jFdqSWOk3uE\n해관대루 https://surl.amap.com/4iFNSqnn1f7wO"}, {"time": "19:30", "move": "", "place": "난징동루 구경 2차", "cn": "南京东路", "tip": "", "cost": "", "map": ""}, {"time": "21:30", "move": "", "place": "야식토벌", "cn": "", "tip": "소양생전, 마라립스, 과일", "cost": "", "map": ""}]}, {"label": "Day2", "theme": "상하이 메인 관광 풀데이", "items": [{"time": "08:30", "move": "🚶 10~15분 (배달 OK)", "place": "지엔빙 아침", "cn": "多几谷 / 山东杂粮煎饼", "tip": "• 상하이 로컬 아침식사로 근처 식당 / 배달 주문 추천\n• 양이 꽤 많으니 2인 1메뉴 추천!\n• 추천 장소 1) 두오지구 (多几谷) 뉴월드 다이마루 백화점 B2\n→ 상하이 로컬 조식인 지엔빙을 가장 위생적이고 맛있게 먹을 수 있는 곳\n→ 배달도 가능하니, 아침에 배달 시켜먹는것도 추천!\n• 추천 장소 2) 산둥잡곡전병 山东杂粮煎饼(德仁里店)\n→ 한국인에게 가장 유명한 지엔빙 맛집이나 약간의 위생 흐린눈 필요", "cost": "", "map": "두오지구 https://surl.amap.com/WNtJBkS5oA\n산둥잡곡전병 https://surl.amap.com/9UTkpI939rG"}, {"time": "09:00", "move": "🚕 약 30분", "place": "우캉루 & 안푸루 (우캉맨션)", "cn": "武康路 / 安福路 / 武康大楼", "tip": "• 우캉맨션 (武康大楼) : 상하이 최고의 포토존, 사람 많음 주의\n• 13de marzo : 가방에 곰돌이가 달린 옷/음료로 유명한 힙한 카페\n✅ 우캉루&안푸루 추천 동선\n• 구경 tip\n1) 우캉맨션 보고→ 13de marzo까지 쭉 걸어가며 구경하기!\n2) (시간 더 있다면) 13de marzo → Tagi 쭉 걸어가며 안푸루 구경하기!\n• 르라보, 섭듀드, 하메이, 브랜드멜빌, 위글위글, Tagi, 개더링 카페 등 각종 소품샵, 카페가 많아 구경하며 산책하기 좋아요(길 따라 몰려 있어서 걷다보면 다 만남)\n• 초초초 주의사항!!!! 이 쪽 동네 화장실 없어요!!!(카페 등에도 잘 없고 공용 화장실은 열악함)\n• 화장실 tip\n1) 화장실 1 : 섭듀드 옷가게 우측 골목안 \u003cFerguson lane> 건물 2층에 크고 깨끗한 화장실(휴지 없으니 챙겨다니기!!!)\n2) 화장실 2 : 우캉맨션 앞 다인몰 서점 내 화장실 O", "cost": "", "map": "우캉맨션 https://surl.amap.com/cZiRjXEp48D\n다인서점 https://surl.amap.com/kt5qKUe95tK\nFerguson lane https://surl.amap.com/kvxDkxM3ah0\n13DE MARZO https://surl.amap.com/evBmXrEm97g\nTagi https://surl.amap.com/eAfuzKqRaSK"}, {"time": "12:00", "move": "🚶 약 10분", "place": "신천지 쇼핑", "cn": "新天地", "tip": "• 온러닝, UGG, 젠틀몬스터 등 요즘 가장 힙한 브랜드 총집합\n• 유럽 같은 노천 카페 분위기 덕분에 걷기만 해도 재밌어요!\n• 대형 쇼핑샵 가득해서 시간 순삭되니 주의\n• 신천지 쪽에도 우캉루에 있는 하메이/곰돌이 카페 등 있어요!\n• 다만 곰돌이 카페는 우캉루쪽이 규모 더 귀여워서 우캉루 쪽에서 가는거 추천!\n✦ B&C 버터와 빵·프렌치 캐슬 베이커리 → 빵 맛집\n✦ Venchi Wenqi (신천지점) → 이탈리아 유명 젤라또 가게", "cost": "", "map": "젠틀몬스터 https://surl.amap.com/RWh8wuB5Dn\nB&C https://surl.amap.com/6VGzkTgc11I\nVenchi https://surl.amap.com/hpIUl8qs50W"}, {"time": "12:30", "move": "🚶 약 3분", "place": "페이다추", "cn": "费大厨辣椒炒肉(新天地店)", "tip": "① 수요일은 회원의 날 (周三会员日)\n매주 수요일, 회원에게 메뉴 하나가 공짜! 공짜 메뉴는 매주 바뀌어요.\n11월: 11/4 30위안 쿠폰 · 11/11 닭발 · 11/18 피단 고추무침 · 11/25 酸辣鸡杂(새콤매콤 닭내장볶음)\n\n② 번호표는 따중디엔핑 앱으로 (大众点评 取号)\n매장 근처에서 앱으로 뽑아요.\n\n③ 공깃밥 무한 리필 (米饭续加)\n¥5 한 번 내면 계속 더 받을 수 있어요.\n\n④ 레몬티는 둘이 한 잔 (大王柠檬茶)\n엄청 큰 잔이라 1인 1잔은 많아요.", "cost": "", "map": "https://surl.amap.com/g15see21fgEj"}, {"time": "18:30", "move": "🚶 10~15분", "place": "티앤즈팡 (선택)", "cn": "田子坊", "tip": "• 한국의 인사동st 예술가들의 거리, 좁은 골목 사이 아기자기한 소품샵 투어 재미가 쏠쏠해요.\n• 가장 유명한 곳은 '블랜버니 (Blan Bunny)' 찻집 매장\n• 다만 규모가 그렇게 큰 편은 아니라, 우캉루&신천지에서 시간을 더 보내고 싶다면 생략해도 될 것 같아요!\n• 개인차 있을 수 있으니 최신 후기 더 살펴보시고 결정해 주세요!", "cost": "", "map": "티앤즈팡 https://surl.amap.com/l6mDr1AEfOt\n블랜버니 https://surl.amap.com/2oFekJytRdfo"}, {"time": "11:00", "move": "🚕 15~20분", "place": "대한민국 임시정부 청사", "cn": "大韩民国临时政府旧址", "tip": "• 발권 마감 시간 16:30 이니 유의! 여권 지참 필수\n• 내부 사진 촬영은 제한되어 있으니 눈으로 충분히 담아오기!", "cost": "", "map": "https://surl.amap.com/4li62Wv7J6Oy"}, {"time": "", "move": "", "place": "자까미 구경", "cn": "ZAKKAMI杂货猫(上海新天地时尚店)", "tip": "", "cost": "", "map": ""}, {"time": "19:30", "move": "🚕 약 10분", "place": "예원 야경", "cn": "豫园", "tip": "• 상하이 여행의 정점! 화려함의 극치를 보여주는 전통 야경 끝판왕\n• 정원 내부는 유료지만, 상점가 야경만 구경해도 충분히 아름다워요\n• 낮에 시간 여유롭다면 정원 내부 입장도 추천!\n• 등불 축제 기간엔 메인 상점가 들어갈때도 비용 내야하니 유의\n→ 2026년 01월 26일 - 03월 03일까지 운영\n• 요즘 핫한 왕홍 체험 원한다면? 체험 프로그램을 확인해 보세요!(메이크업, 의상 대여, 스냅 촬영 포함)", "cost": "", "map": ""}, {"time": "20:30", "move": "🚶 약 5분", "place": "주광옥", "cn": "朱光玉火锅馆(人民广场店)", "tip": "주광옥 훠궈까지 택시타고 오기", "cost": "", "map": "대호춘 https://surl.amap.com/l9olb5s124Py\n남상만두 https://surl.amap.com/cbymMtg1yeWH"}, {"time": "", "move": "", "place": "마사지?", "cn": "", "tip": "", "cost": "", "map": ""}]}, {"label": "Day3", "theme": "디즈니랜드 데이", "items": [{"time": "10:30", "move": "🚕 10~15분", "place": "사계민복 (북와이탄 외백도교점)", "cn": "四季民福烤鸭店", "tip": "• 상하이에서 즐기는 정통 베이징덕 가성비 맛집, 대존맛\n• 웨이팅 있는 편이니 오픈런(10:30) 또는 따종디엔핑 예약/웨이팅 추천\n• 따종디엔핑 예약시 중국 번호는 185-1234-5678 입력하면 됨!\n• 2인 기준 추천 메뉴 조합\n→ Roasted Tender Duck (반마리)\n→ Duck Pancake(전병) / Condiments(소스&야채)\n→ Deep Fried Shrimp with Honey Sauce (깐풍새우)\n→ 3인 이상 시 볶음밥, 오리간 페이스트&빵 추천!\n• 💰 가격 : 2인 5-7만원\n• 물티슈 유료 주의", "cost": "2인 5~7만원", "map": "https://surl.amap.com/5ru2Ldw116a2"}, {"time": "10:30", "move": "", "place": "경운화", "cn": "京云华·中国餐厅(新世界店)", "tip": "人民广场 인민광장역 5•6•19번 출구\n❥ 신세계 백화점 9층\n❥ 2인세트 245위안(49,000원)\n❥ 마라탕 58위안(11,600원)", "cost": "", "map": ""}, {"time": "11:30", "move": "🚕 60~70분 / 🚇 약 80분", "place": "상하이 디즈니랜드", "cn": "上海迪士尼乐园", "tip": "• 방문 10일 전 부터 얼리버드 티켓 예약 가능(가장 저렴)\n• 사이트마다 티켓 가격이 조금씩 다르니, 구매 시점 가장 저렴한 곳에서 구매하기\n✦ 디즈니랜드 입장권 할인 구매 가격 비교⭐️⭐️⭐️\n1) 트립닷컴 : https://3ha.in/r/364850\n2) 클룩 : https://3ha.in/r/371371\n3) 마이리얼트립: https://myrealt.rip/VIkvca\n• 입장 시 실물 여권 필수!\n• 전 세계 유일 주토피아 구역과 스릴 만점 트론 꼭 타기\n• 상하이 디즈니 리조트 앱을 미리 설치해서 실시간 대기 시간, 퍼레이드 시간, 지도 등 확인 하기\n• 디즈니랜드 내부 식당 가격 비싼편\n• 간단한 간식, 음료 모두 반입 가능하니 미리 사서 와도 좋음\n• 디즈니랜드 타운에 각종 맛집 카페 등 많으니 타운에서 먹고 입장해도 좋고, 중간에 나왔다가 다시 들어가도 됨(단, 동선이 꽤 멂 주의)", "cost": "티켓: 트립닷컴/클룩/마이리얼트립 비교", "map": "https://surl.amap.com/2mhckWu1v8Vh"}, {"time": "21:15", "move": "🎆 파크 안", "place": "일루미네이트 불꽃놀이", "cn": "", "tip": "• 디즈니의 꽃, 불꽃놀이! 보통 21:15분에 하나 시즌에 따라 2번 하거나 시간 변경될 수 있으니 어플에서 시간 꼭 확인하기\n• 1-2시간 전부터 명당 자리 잡는다고 기다리는 사람 많음! 자리 선점 예정이라면 작은 돗자리 챙기는거 추천\n• 개인적인 팁은, 명당 자리 선점하는것보다 그 시간에 놀이기구 하나더 타기 추천(웨이팅 인파가 훨씬 줄어듦)\n• 돌아갈 때 택시는 절대 메인 주차장으로 가지말고, 한국인 국룰 택시 잡는 장소로 가세요!(기다림, 호객행위 없이 잘 잡힘)", "cost": "", "map": "디디 승차 위치 https://surl.amap.com/fDybl4eA37Z"}, {"time": "22:30", "move": "🚶 약 15분", "place": "헌지우이치엔 양꼬치 (제1백화점점)", "cn": "很久以前羊肉串", "tip": "• 위챗 미니프로그램으로 원격 줄서기 가능(전방 3km 이내)\n• 제일백화점 지점 웨이팅 극악이나, 개인적으로 이 지점이 제일 맛있었어요..!\n→ 저녁식사로 방문 원한다면 최소 오후 2-3시에는 웨이팅 걸기\n→ 앞 대기팀 순서 보면서 웨이팅 걸고, 웨이팅 30팀당 1시간 (*10팀당 20분) 정도로 계산하세요!⭐️\n• 제일백화점 지점 이외는 웨이팅 없거나 적은편!이나 피크 시간대는 전체적인 웨이팅 있는 편이라 주변 웨이팅 상황 보면서 다른 지점으로 방문해도 좋아요.\n• 💰 가격 : 2인 4-5만원 / 맥주 마시면 6-7만원", "cost": "2인 4~5만원 (맥주 시 6~7만원)", "map": "https://surl.amap.com/fRR50bEO9Ay"}, {"time": "22:30", "move": "🚕 약 60분", "place": "홍쿠이지아 (인민광장점)", "cn": "红盔甲·小龙虾", "tip": "• 롱샤(민물가재)와 시원한 맥주 조합\n• 늦은 시간까지 운영해서 디즈니 끝나고 가기 최적인 야식 맛집\n• 마늘롱샤가 한국인 입맛에 가장 잘 맞고, 면 사리 추가는 필수\n• 오이무침, 옥수수도 한국인 픽으로 유명\n• 다만 인민광장점 웨이팅 주의!!!! 밤 11시쯤 갔을때 웨이팅 1시간 넘게 하고 들어갔었어요.😭\n• 따종디엔핑 원격 줄서기 가능하고 현장에서 번호표도 나눠줘요.\n• 웨이팅 너무 심하다면? 배달로 먹거나 근처 다른 맛집 가는거 추천(하이디라오, 기타 훠궈집 등등)\n• 개인적으로는 맛이 소소했어요.. 새우를 간마늘에 찍어 먹는 맛? 1시간 이상 기다릴정도는 아니였음 주의!!!\n• 💰 가격 : 2인 5-6만원 / 술 마시면 6-7만원", "cost": "2인 5~6만원 (술 시 6~7만원)", "map": "https://surl.amap.com/1WwTYnrRdV2"}]}, {"label": "Day4", "theme": "북와이탄 & 푸동 마천루", "items": [{"time": "09:00", "move": "", "place": "", "cn": "", "tip": "해니랑 아침먹기", "cost": "", "map": ""}, {"time": "10:00", "move": "", "place": "", "cn": "", "tip": "해니랑 쇼핑하기", "cost": "", "map": ""}, {"time": "10:30", "move": "🚕 10~15분", "place": "북와이탄 공원 (실버에그)", "cn": "北外滩滨江绿地", "tip": "• 와이탄보다 한적하게 동방명주 뷰를 즐길 수 있는 숨은 명당\n• 실버 에그(银色巨蛋) 조형물 앞에서 인증샷은 필수! 엘리베이터도 한 번 타보세요:) 엘리베이터 문 열리는 순간 보이는 동방명주 뷰가 정말 멋져요!(실제 엘리베이터니 유의!)", "cost": "", "map": "공원 https://surl.amap.com/hLC7WmC353\n실버에그 https://surl.amap.com/1uSJLAlLL2nV"}, {"time": "11:30", "move": "🚶 약 5분", "place": "매너커피 북와이탄점", "cn": "Manner Coffee(国客滨江店)", "tip": "• 상하이의 국민 커피! 가성비와 맛을 모두 잡은 브랜드로 북와이탄 점은 바로 앞 동방명주 뷰가 끝내줘요!\n• 씨솔트 치즈 라떼 강추", "cost": "", "map": "https://surl.amap.com/4cDsoYzL1odpM"}, {"time": "13:00", "move": "🚶 10~15분", "place": "점도덕 (백옥란광장/SMP몰)", "cn": "点都德", "tip": "• 광동식 딤섬의 정석! 현지인들도 줄 서서 먹는 맛집\n• 홍미창펀, 하가우 초초강추\n• 기본으로 차를 주문해야 해요!\n• SMP몰 내부에 있어 식사 후 쇼핑몰 구경하기에도 좋아요\n• 후식으로 옆건물 패왕차희 밀크티 드셔보세요!", "cost": "", "map": "점도덕 https://surl.amap.com/lxN4prUh6F6\n패왕차희 https://surl.amap.com/3OtlLHRn1xa6M"}, {"time": "16:00", "move": "🚕 약 20분 / 🚇 약 25분", "place": "루자쭈이 육교", "cn": "陆家嘴 (6号口)", "tip": "• 루자쭈이역 6번 출구로 나오면 에스컬레이터가 있는데 에스컬레이터 타고 올라가면 상하이 3대 타워가 한눈에 담겨요!\n• 육교로 올라가면 동방명주와 주변 초고층 빌딩들을 한 화면에 담기 가장 좋아요.\n• 미래도시 포토존 느낌으로, 낮/밤 모두 예뻐요!\n• 미술관 관심 있고 + 시간도 된다면? 푸동 미술관도 추천⭐️", "cost": "", "map": "https://surl.amap.com/2x5QXaG9lckj"}, {"time": "17:30", "move": "🚶 약 5분", "place": "정대광장", "cn": "正大广场", "tip": "• 홀리랜드 (Holiland) : 수건케이크 원조! 쿠앤크 크림 맛 디저트로 생각보다는 덜 달아서 1개 2명이서 나눠먹으니 딱 좋았어요! 벽돌초콜렛도 유명하고 각종 디저트류 평이 좋은 편이니, 후기 찾아보시고 땡기는 걸로 구매해 보세요!\n→ 1개만 사도 보냉 포장해줘서 굿!!!\n• 정대광장 내 미니소, 여인초 핸드크림, 토끼사탕 등 각종 쇼핑 스팟 많아 기념품 사기에 좋아요!\n• (저녁 식사) 페이다추 웨이팅을 고려해 쇼핑 중간중간 대기 현황을 체크하기 추천\n✦ ifc몰 → 여기도 맛집 다양한 몰", "cost": "", "map": "홀리랜드 https://surl.amap.com/229dXnmVG82i\n정대광장 https://surl.amap.com/4A9DurrI6u0\nifc몰 https://surl.amap.com/2A1h04K1e8HC"}, {"time": "19:00", "move": "같은 건물 6층", "place": "페이다추 (정대광장점)", "cn": "费大厨辣椒炒肉", "tip": "• 중국 가정식 식당 맛집으로 갓 지은 밥과 고추 고기 볶음! 살짝 매콤 짭짤하니 한국인 입맛 저격(빠삭한 간장 베이스 두루치기st) + 아이스 레몬티도 필수로 주문하기\n• 고추고기볶음 외에도 메뉴 많고 전반적으로 맛있어요! 탕수육도 추천\n• 식사 시간대 웨이팅 심한 편으로 위챗 미니프로그램으로 미리 줄을 서거나 현장에서 번호표부터 받기\n• 💰 가격 : 2인 2-3만원", "cost": "2인 2~3만원", "map": "https://surl.amap.com/3e5OzLHPBcdQ"}, {"time": "21:00", "move": "🚕 10~15분", "place": "정원원 발마사지", "cn": "郑远元专业修脚房", "tip": "• 중국 전역에 있는 가성비 발 마사지 체인점(로컬 느낌)\n• 세련된 느낌보다는 '찐 실력'으로 승부하는 곳! 가격도 매우 저렴\n• 따종디엔핑에서 쿠폰도 있어요!\n• 💰 가격 : 1인 2.5만원 내외\n• 조금 더 깔끔한 샵(부모님 모시고 가기 좋은)을 원한다면?⭐️\n→ (난징동루 접근성 굿) 도원향 마사지\n→ (밤 12시까지 예약 가능) 킹다오 마사지\n→ (프라이빗 룸 + 서비스 굿) 강준양생 마사지\n• 정원원 지점 정말 다양하니 가까운곳으로 방문해 보세요!", "cost": "1인 2.5만원 내외", "map": "가까운 지점 검색"}, {"time": "10:30", "move": "🚕 약 10분", "place": "수딤섬 (신세계백화점 시티점)", "cn": "苏小柳", "tip": "• 가성비 넘치는 정통 딤섬 전문점! 깔끔한 맛 덕분에 브런치로 딱!\n• 샤오롱바오 & 동파육 찐빵 초초초 강추!!!!\n• 💰 가격 : 2인 2-3만원\n• 꼭 수딤섬 아니더라도 투어 전 든든하게 먹어두어야 수향마을 일정이 여유로우니 식사 꼭 하고 출발하기!", "cost": "2인 2~3만원", "map": "https://surl.amap.com/lpeuzj0X5vR"}, {"time": "11:30", "move": "같은 백화점", "place": "릴리안 에그타르트 / 헤이티", "cn": "莉莲蛋挞 / 喜茶", "tip": "• 릴리안 에그타르트(莉莲蛋挞) : 인생 타르트로 유명! 기본맛 무조건 사세요\n• 헤이티/루이씽 : 투어 버스 안에서 마실 티나 커피를 미리 주문해두면 센스 만점!\n• 수딤섬 먹고 가면 같은 백화점에 있는 디저트 매장가면 동선 아주 깔끔해요! (릴리안은 수딤섬이랑 같은 층)", "cost": "", "map": "릴리안 https://surl.amap.com/2osUleU5c3by\n헤이티 https://surl.amap.com/2pfx1Ir31p9Ae"}]}, {"label": "Day5", "theme": "난징시루 & 쇼핑", "items": [{"time": "09:00", "move": "", "place": "호텔 체크아웃", "cn": "", "tip": "• 짐은 호텔에 맡기고 가볍게 마지막 일정을 시작하세요\n• 공항으로 가기 전 다시 들러야 하니 이동 동선을 고려해 두기", "cost": "", "map": ""}, {"time": "10:00", "move": "🚇 2호선 약 10분 / 🚕 10~15분", "place": "스타벅스 리저브 로스터리 / LV 더 루이스", "cn": "星巴克臻选上海烘焙工坊 / LV路易威登非凡之旅", "tip": "1) 스타벅스 리저브 로스터리 (星巴克臻选上海烘焙工坊)\n• 세계 최대 규모! 거대한 로스팅 기계와 공장 같은 내부가 압권\n• 커피 뿐 아니라 각종 베이커리도 다양해서 브런치로도 추천\n• 상하이 한정 굿즈 : 머그컵, 텀블러 등 선물용으로 굿\n2) 루이비통 더 루이스 팝업(LV路易威登非凡之旅)\n• 바로 옆 루이비통 더 루이스 팝업 매장도 있어 함께 둘러보기\n• 외관 인증샷 필수! 내부 관람을 원한다면 미리 위챗 미니프로그램으로 팝업 방문 예약하기\n• 현장에서도 qr 있어 웨이팅 걸수 있으며, 전화번호 인증 있어야함 주의", "cost": "", "map": "스타벅스 https://surl.amap.com/O8rmjTz1jgCE\nLV https://surl.amap.com/gFvvB5MD2aa"}, {"time": "11:00", "move": "🚶 5~10분", "place": "마지막 점심 (장원 일대)", "cn": "张园", "tip": "• 난징시루&장원 인근에는 맛집/카페 정말 많아요!\n• 미처 못 먹어본 상하이 요리나 가장 맛있었던 메뉴 한 번 더 먹기\n✦ AMAM LONBAKERY TOWN 伦敦烘焙小镇 - 유명 베이커리\n✦ 1点点 - 이디엔디엔 밀크티\n✦ Blue Bottle Coffee 蓝瓶咖啡(张园店) - 블루보틀 커피 장원\n✦ 莱莱小笼(丰盛里店) - 라이라이 샤오롱바오 : 미슐랭 맛집", "cost": "", "map": "런던베이커리 https://surl.amap.com/3BsbqbMH3re\n1점점 https://surl.amap.com/fY8YwCk5oS\n블루보틀 https://surl.amap.com/QOavkAh1A4LX\n라이라이 https://surl.amap.com/2Vkn8gln1mbdr"}, {"time": "", "move": "🚕 10~20분", "place": "마트 기념품 쇼핑", "cn": "Ole / 盒马鲜生 / 联华超市 / 大润发", "tip": "• 따룬파가 대형 마트이나, 시내에서 택시로 15-20분 거리라 시간 부족 or 소량만 구매 계획이라면 가까운 슈퍼마켓 쇼핑도 충분해요!\n• 올레(Ole精品超市) : 깔끔하고 프리미엄한 식재료, 기념품 사기 쾌적함\n• 허마선생(盒马鲜生) : 알리바바 운영 신개념 마트! 구경하는 재미가 커요\n→ 레이즈 감자칩 특이한 맛, 화이트래빗 캔디, 현지 차(Tea) 세트 등 추천\n• 한자 검색해서 근처 지점으로 방문해보기!", "cost": "", "map": "한자로 근처 지점 검색"}, {"time": "11:30", "move": "🚕 약 60분", "place": "푸동공항 이동", "cn": "浦东国际机场", "tip": "• 택시타고 공항 이동", "cost": "", "map": "https://surl.amap.com/6DgpA0eY1eE"}]}, {"label": "추가 명소", "theme": "관광지 · 맛집 · 카페 · 쇼핑 후보", "items": [{"time": "", "move": "관광지", "place": "판롱티엔디", "cn": "上海蟠龙天地", "tip": "• 지하철로 갈 수 있는 신상 수향마을\n• 현대적인 감각과 전통 건축이 어우러진 복합 공간\n→ 우전 수향 마을이 압도적으로 아름답긴 하나, 너무 멀어 부담된다면? 판롱티엔디·주가각·치바오 중 근거리로 선택해 보세요!", "cost": "", "map": "https://surl.amap.com/2CkKEePn14f5b"}, {"time": "", "move": "관광지", "place": "주가각", "cn": "朱家角镇", "tip": "• 상하이 근교에서 접근성이 가장 좋은 정통 수향마을\n• 규모가 크고 나룻배 체험하기 좋은 고즈넉한 분위기", "cost": "", "map": "https://surl.amap.com/gzSwEsphb81"}, {"time": "", "move": "관광지", "place": "치바오", "cn": "七宝老街", "tip": "• 시내에서 가까워 짧은 일정에 들르기 좋은 로컬 수향마을\n• 길거리 간식과 현지인들의 삶을 엿보기 좋음", "cost": "", "map": "https://surl.amap.com/xUtDGm17NS"}, {"time": "", "move": "관광지", "place": "정안사", "cn": "静安寺", "tip": "• 빌딩 숲 한복판, 황금빛으로 빛나는 화려한 사찰\n• 밤에 더욱 웅장하고 아름다움\n• 정안사 근처 각종 맛집/카페 많아 시간 여유롭다면 반나절 코스로 강추!", "cost": "", "map": "https://surl.amap.com/guZtq5XO4UF"}, {"time": "", "move": "관광지", "place": "장원", "cn": "张园", "tip": "• (=난징시루 골목) 스타벅스, 블루보틀 등 대형 카페는 물론 옛 대저택을 개조한 럭셔리 쇼핑 & 전시 공간이 다양\n• 명품 브랜드의 팝업스토어, 세련된 카페의 성지\n• 일정 더 추가해서 여유롭게 둘러보기 추천", "cost": "", "map": "https://surl.amap.com/4i0DKUBv1B6tU"}, {"time": "", "move": "관광지", "place": "천안천수", "cn": "天安千树", "tip": "• 수천 그루의 나무가 심어진 독특한 외관의 건물\n• 현대 건축의 정수를 보여주는 사진 명소", "cost": "", "map": "https://surl.amap.com/1X0aBVcK7rg"}, {"time": "", "move": "관광지", "place": "황푸강 유람선", "cn": "", "tip": "• 화려한 푸동 & 와이탄 야경 감상\n• 점등 시간 이후 타임 탑승 추천\n• 가족 여행 강추⭐️⭐️⭐️\n→ (한국어 가이드 O) 저녁 8시 유람선\nㄴ 클룩 5% 할인코드 : YOONJEJU\n• 집결지 투어마다 상이할 수 있음", "cost": "", "map": ""}, {"time": "", "move": "관광지", "place": "푸동미술관", "cn": "浦东美术馆", "tip": "• 장 누벨이 설계한 상하이의 새로운 랜드마크\n• 커다란 유리창 너머로 보이는 와이탄 뷰\n• 예술과 인생샷을 동시에 챙길 수 있는 코스\n→ 입장권 사전 구매", "cost": "", "map": "https://surl.amap.com/25dNU9A172Ki"}, {"time": "", "move": "관광지", "place": "동방명주 전망대", "cn": "东方明珠广播电视塔", "tip": "• 상하이의 상징! 투명 유리 바닥 전망대\n• 지하 상하이 역사 박물관도 볼거리 많음\n• 낮보다는 해 질 녘 노을 타임 방문 추천\n→ 전망대 입장권 사전 구매", "cost": "", "map": "https://surl.amap.com/398K5ULf1wczy"}, {"time": "", "move": "관광지", "place": "상하이 타워 전망대", "cn": "上海中心大厦", "tip": "• 중국에서 가장 높은 빌딩\n• 118층에서 내려다보는 압도적인 시티뷰\n• 세계에서 가장 빠른 엘리베이터\n→ 118층 전망대 입장권 사전 구매", "cost": "", "map": "https://surl.amap.com/hTlGMXAYaTR"}, {"time": "", "move": "관광지", "place": "The Stage 전망대", "cn": "白玉兰观景台", "tip": "• 요즘 뜨는 신상 전망대(사람 적은편)\n• 와이탄·루자쭈이 스카이라인을 360도로 볼 수 있는 곳\n→ (2인 할인 o) 입장권 사전 구매", "cost": "", "map": "https://surl.amap.com/1caJyTwVgZP"}, {"time": "", "move": "맛집", "place": "가가탕포", "cn": "佳家汤包", "tip": "• 현지인들 픽 가성비 샤오롱바오\n• 피가 매우 얇고 진한 육즙이 특징\n→ 지점 여러곳이나 인민광장 인근이 접근성 좋음", "cost": "", "map": "https://surl.amap.com/1sJP1sWx1g6HJ"}, {"time": "", "move": "맛집", "place": "소양생전 + 레드립스", "cn": "小杨生煎 + 红唇串串香", "tip": "• 아래는 바삭하고 위는 쫄깃한 성젠바오 전문점\n+\n• 직접 재료 골라먹는 국물없는 마라탕st(마라반)\n→ 두 곳같이 먹는게 한국인 픽!\n→ 지점 여러곳 있으나 이 지점(홍이광장) 많이 가심(두 곳이 붙어 있음)\n→ 배달로 주문해 먹어도 좋아요!!!", "cost": "", "map": "https://surl.amap.com/mtSWaYm185FU\nhttps://surl.amap.com/2yAvu61a57y"}, {"time": "", "move": "맛집", "place": "올드앨리 누들샵", "cn": "沪西老弄堂面馆", "tip": "• 정안사 근처 맛집\n• 찐 로컬 분위기의 파기름 비빔면 성지\n• 돈까스와 곁들여 먹는 조합 추천", "cost": "", "map": "https://surl.amap.com/2EJmLXt7BcEk"}, {"time": "", "move": "맛집", "place": "런허관", "cn": "人和馆", "tip": "• 복고풍 인테리어 미슐랭 1스타 맛집\n• 게살볶음밥, 동파육, 칠리새우 맛집\n• 가격대는 있는편! 여러 지점 있으나 정안사 쪽 접근성 좋음", "cost": "", "map": "https://surl.amap.com/2WtBVm6Fs0Pa"}, {"time": "", "move": "맛집", "place": "라오지스", "cn": "老吉士", "tip": "• 우캉맨션 / 정안사 / ifc몰에 지점 있음\n• 상하이 3대 가정식 중 하나, 홍소육이 시그니처", "cost": "", "map": "지점 여러 곳"}, {"time": "", "move": "맛집", "place": "그랜드마더", "cn": "上海姥姥家常饭馆", "tip": "• 와이탄 근처 가정식 식당\n• 마파두부, 볶음밥, 홍소육 유명\n• 웨이팅 심하니 유의할 것", "cost": "", "map": "https://surl.amap.com/43gbi9qlk93O"}, {"time": "", "move": "맛집", "place": "꾸이만롱", "cn": "桂满陇", "tip": "• 화려한 인테리어, 가성비 좋은 항저우 요리\n• 홍소육(동파육) 맛집", "cost": "", "map": "지점 여러 곳"}, {"time": "", "move": "맛집", "place": "동북사계교자왕", "cn": "东北四季饺子王", "tip": "• 우캉맨션 근처 맛집\n• 꿔바로우와 만두가 맛있는 동북 요리 전문점\n• 호불호 없는 맛으로 여러 명이 방문하기 좋음", "cost": "", "map": "https://surl.amap.com/mp55BOur1nK"}, {"time": "", "move": "카페", "place": "패왕차희", "cn": "霸王茶姬", "tip": "• 자스민 밀크티 '백아절현'이 유명\n• 장원영 픽 맛은 '청청나산'\n• 전반적으로 크게 달지 않고 건강한 맛", "cost": "", "map": "지점 여러 곳"}, {"time": "", "move": "카페", "place": "모어 요거트", "cn": "茉酸奶", "tip": "• 꾸덕한 요거트 전문점\n• 아보카도 요거트 스무디 든든한 간식으로 강추", "cost": "", "map": "지점 여러 곳"}, {"time": "", "move": "카페", "place": "아마수작", "cn": "阿嬷手作", "tip": "• 모찌가 들어간 프리미엄 밀크티 맛집\n• 위챗으로 미리 예약하기", "cost": "", "map": "지점 여러 곳"}, {"time": "", "move": "카페", "place": "이디엔디엔", "cn": "1点点", "tip": "• 가성비 굿 대중적인 밀크티 체인점\n• 다양한 토핑 조합", "cost": "", "map": "지점 여러 곳"}, {"time": "", "move": "카페", "place": "파크호텔 베이커리", "cn": "国际饭店西饼屋", "tip": "• 상하이 기념품 '나비파이' 원조 매장\n• 버터 향 가득하고 바삭한 식감", "cost": "", "map": "https://surl.amap.com/ApODXop14VA"}, {"time": "", "move": "카페", "place": "프라다 롱자이", "cn": "Prada 荣宅", "tip": "• 프라다가 복원한 고택 내 갤러리 및 카페\n• 상하이의 고급스러운 감성 만끽 가능\n• 방문 시간에 따라 주문 가능 메뉴 다르니 주의\n• 워크인도 가능할 수도 있으나 예약 권장(위챗)", "cost": "", "map": "https://surl.amap.com/2lwOZAhU1pZ"}, {"time": "", "move": "카페", "place": "CONDE PUB", "cn": "CONDE酒吧", "tip": "• 동방명주 뷰 야경 끝판왕으로 핫해지고 있는 펍! 예약 필수!\n• 후기 살펴보시고 관심 있다면 방문하기", "cost": "", "map": "https://surl.amap.com/41EhaEm148w6"}, {"time": "", "move": "쇼핑", "place": "M&M 월드", "cn": "m&ms(上海世茂广场店)", "tip": "• 상하이 한정판 굿즈와 초콜릿 쇼핑 명소\n• 난징동루 한 가운데 있어 방문하기 좋음", "cost": "", "map": "https://surl.amap.com/bG4cK2us5Hd"}, {"time": "", "move": "쇼핑", "place": "미니소랜드", "cn": "名创优品IP乐园", "tip": "• 난징동루에서 가장 큰 미니소", "cost": "", "map": "https://surl.amap.com/1bHx7giO88H"}, {"time": "", "move": "쇼핑", "place": "W.Management", "cn": "第一百货南京东路店", "tip": "• 난징동루 제일 백화점 위치\n• 하이틴 + mz 감성 의류 브랜드\n(*양꼬치 웨이팅하며 가기 좋음)", "cost": "", "map": "https://surl.amap.com/2PnmsmOJb61Y"}, {"time": "", "move": "쇼핑", "place": "투 썸머", "cn": "观夏", "tip": "• 중국 프리미엄 향수 브랜드\n• 패키지가 고급스러워 선물로 추천\n• 와이탄 / 우캉루 매장 O", "cost": "", "map": "와이탄/우캉루 매장"}], "pool": true}], "shop": [{"cat": "간식", "name": "홀리랜드 수건케이크 / 벽돌케이크", "note": "수건 비주얼 원조! 쿠앤크 맛 미니 롤케이크 / 진하고 꾸덕한 초코 케이크의 진수", "done": false}, {"cat": "간식", "name": "에그롤 과자", "note": "바삭 달콤 짭조름한 중국 대표 치즈 과자", "done": false}, {"cat": "간식", "name": "토끼사탕", "note": "상하이 국민 캔디 (우유·망고 등 다양한 맛)", "done": false}, {"cat": "간식", "name": "상하이 한정 오레오", "note": "무화과·레몬 등 한국에 없는 이색 과일 맛", "done": false}, {"cat": "간식", "name": "레이즈 토마토맛", "note": "짭짤·달콤 인생 과자 (오이맛은 호불호 주의)", "done": false}, {"cat": "간식", "name": "상하이 한정 프리츠", "note": "매콤하고 감칠맛 나는 상하이 한정 맛", "done": false}, {"cat": "간식", "name": "Pejoy", "note": "와인·차와 잘 어울리는 고급 빼빼로", "done": false}, {"cat": "간식", "name": "세다람쥐 마카다미아", "note": "도구로 직접 까먹는 재미가 있는 견과류", "done": false}, {"cat": "식료품", "name": "토마토 계란 라면", "note": "새콤달콤한 중국 소울푸드 맛", "done": false}, {"cat": "식료품", "name": "마라탕 소스 등 소스류", "note": "현지의 맛을 담은 소스류", "done": false}, {"cat": "식료품", "name": "강소백 고량주", "note": "예쁜 디자인과 과일 향의 트렌디한 술", "done": false}, {"cat": "소품", "name": "칭즈 핸드크림 (티앤즈팡/정대광장)", "note": "365일 생일별 디자인으로 선물용 1위", "done": false}, {"cat": "소품", "name": "팝마트 / 토이팝", "note": "인기 캐릭터 피규어 및 키링 · 지점 많으니 보이는 곳에서 쇼핑하기", "done": false}, {"cat": "소품", "name": "미니소", "note": "캐릭터 소품부터 생필품까지 가성비 쇼핑 · 지점 많으니 보이는 곳에서 쇼핑하기", "done": false}, {"cat": "차/음료", "name": "블랜버니 틴케이스 차 (티앤즈팡)", "note": "예쁜 틴케이스로 선물용 최고 인기 · 티앤즈팡에 위치", "done": false}, {"cat": "차/음료", "name": "VLT 레몬티", "note": "상하이 편의점 필수템! 기름진 음식과 찰떡", "done": false}]};
+const LS = "sh-trip-v1";
+const COLORS = ["#e4002b","#5aa832","#d99a00","#5f259f","#009dd9"];
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid = () => Math.random().toString(36).slice(2, 10);
+const clone = o => JSON.parse(JSON.stringify(o));
+let S = null, ver = 0, tab = 0, edit = false, saving = false, dirty = false, timer = 0;
+const open = new Set();
+
+function norm(d) {
+  d.days = d.days || []; d.shop = d.shop || [];
+  d.days.forEach(day => { day.id ||= uid(); day.items = day.items || []; day.items.forEach(i => i.id ||= uid()); });
+  d.shop.forEach(i => i.id ||= uid());
+  return d;
+}
+const col = i => S.days[i]?.pool ? "#a0702a" : COLORS[i % COLORS.length];
+const mins = t => { const m = /(\d{1,2}):(\d{2})/.exec(t || ""); return m ? +m[1] * 60 + +m[2] : 99999; };
+const hhmm = () => { const d = new Date(); return String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0"); };
+try { const t = localStorage.getItem(LS + "-tab"); if (t) tab = t === "shop" ? "shop" : +t; } catch (e) {}
+
+function status(t, k) { const s = $("#st"); s.textContent = t; s.className = "st " + (k || ""); }
+
+let tt = 0;
+function toast(msg, label, fn) {
+  $("#tmsg").textContent = msg; const b = $("#tbtn");
+  b.hidden = !label; b.textContent = label || "";
+  b.onclick = () => { $("#toast").hidden = true; fn && fn(); };
+  $("#toast").hidden = false; clearTimeout(tt);
+  tt = setTimeout(() => $("#toast").hidden = true, label ? 6000 : 2200);
+}
+
+function linkify(t) { return esc(t).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`); }
+function maps(t) {
+  return t.split("\n").map(l => {
+    const m = /https?:\/\/\S+/.exec(l);
+    if (!m) return l.trim() ? `<span class="note">${esc(l.trim())}</span>` : "";
+    const label = l.replace(m[0], "").trim() || "고덕지도";
+    return `<a href="${esc(m[0])}" target="_blank" rel="noopener">${esc(label)} ↗</a>`;
+  }).join("");
+}
+
+function render() {
+  if (!S) return;
+  if (tab !== "shop" && !S.days[tab]) tab = 0;
+  const done = S.shop.filter(i => i.done).length;
+  $("#tabs").innerHTML = S.days.map((d, i) =>
+    `<button class="tab${tab === i ? " on" : ""}" data-tab="${i}" style="--c:${col(i)}"><b>${esc(d.label)}</b><small>${esc(d.theme)}</small></button>`).join("") +
+    `<button class="tab${tab === "shop" ? " on" : ""}" data-tab="shop" style="--c:#d6006f"><b>쇼핑</b><small>${done} / ${S.shop.length} 구매</small></button>`;
+  document.documentElement.style.setProperty("--c", tab === "shop" ? "#d6006f" : col(tab));
+  $("#main").innerHTML = tab === "shop" ? shopView() : dayView();
+  $("#edbtn").setAttribute("aria-pressed", edit);
+  $("#edbtn").textContent = edit ? "완료" : "편집";
+}
+
+function dayView() {
+  const d = S.days[tab];
+  const allOpen = d.items.length && d.items.every(i => open.has(i.id));
+  return `<div class="dh"><h2>${esc(d.label)}</h2><p>${esc(d.theme)}</p>
+    <div class="tools"><button class="chip" data-act="all">${allOpen ? "모두 접기" : "모두 펼치기"}</button>
+    ${edit ? `${d.pool ? "" : `<button class="chip" data-act="sort">시간순 정렬</button>`}<button class="chip" data-act="dayedit">제목 수정</button>` : ""}</div></div>
+    ${d.items.length ? `<ol class="list">${d.items.map((it, k) => stop(it, k, d)).join("")}</ol>` : `<p class="empty-day">아직 일정이 없어요. 편집을 눌러 추가해 보세요.</p>`}
+    ${edit ? `<button class="add" data-act="add">+ 일정 추가</button>` : ""}
+    <p class="foot">일정을 누르면 팁이 펼쳐지고, 다시 누르면 접혀요. 중국어 표기를 누르면 바로 복사돼요.</p>`;
+}
+
+function stop(it, k, d) {
+  const isOpen = open.has(it.id), has = it.tip || it.cost || it.map;
+  const parts = (it.cn || "").split(/\s+\/\s+/).map(s => s.trim()).filter(Boolean);
+  const time = d.pool ? `<span class="cat">${esc(it.move)}</span>` : (it.time ? esc(it.time) : "");
+  return `<li class="stop${isOpen ? " open" : ""}" data-id="${it.id}">
+    <div class="t${time ? "" : " empty"}">${time || "—"}</div><div class="dot"></div>
+    <div class="body">
+      <button class="head" data-act="toggle" aria-expanded="${isOpen}">
+        <span class="place">${esc(it.place || (it.tip || "").split("\n")[0] || "(장소 이름 없음)")}</span>
+        ${!d.pool && it.move ? `<span class="move">${esc(it.move)}</span>` : ""}
+        ${has ? `<span class="chev" aria-hidden="true"></span>` : ""}
+      </button>
+      ${parts.length ? `<div class="cns">${parts.map(p => `<button class="cn" data-act="copy" data-cn="${esc(p)}"><span lang="zh">${esc(p)}</span><i>복사</i></button>`).join("")}</div>` : ""}
+      ${isOpen && has ? `<div class="more">${it.tip ? `<div class="tip">${linkify(it.tip)}</div>` : ""}${it.cost ? `<div class="cost">💰 ${esc(it.cost)}</div>` : ""}${it.map ? `<div class="maps">${maps(it.map)}</div>` : ""}</div>` : ""}
+      ${edit ? `<div class="ed"><button data-act="up" aria-label="위로" ${k ? "" : "disabled"}>↑</button><button data-act="down" aria-label="아래로" ${k < d.items.length - 1 ? "" : "disabled"}>↓</button><button class="grow" data-act="edit">수정</button></div>` : ""}
+    </div></li>`;
+}
+
+function shopView() {
+  return `<div class="dh"><h2>쇼핑 리스트</h2><p>산 것은 눌러서 체크 — 동생 화면에도 같이 표시돼요</p></div>
+  <ul class="shop">${S.shop.map(i => `<li class="${i.done ? "done" : ""}" data-id="${i.id}">
+    <button class="ck" data-act="check" aria-label="구매 체크" aria-pressed="${!!i.done}"></button>
+    <div><div><span class="sc">${esc(i.cat)}</span><span class="nm">${esc(i.name)}</span></div><div class="nt">${esc(i.note)}</div></div>
+    ${edit ? `<button class="x" data-act="shopdel" aria-label="삭제">✕</button>` : ""}</li>`).join("")}</ul>
+  ${edit ? `<button class="add" data-act="shopadd">+ 살 것 추가</button>` : ""}<p class="foot"></p>`;
+}
+
+/* ---------- 편집 시트 ---------- */
+function sheet(title, fields, vals, onSave, onDel) {
+  const f = $("#form");
+  f.innerHTML = `<h3>${esc(title)}</h3>` + fields.map(x => {
+    const v = esc(vals[x.k] ?? "");
+    const inp = x.t === "area" ? `<textarea name="${x.k}" rows="${x.rows || 4}"${x.zh ? ' lang="zh"' : ""}>${v}</textarea>`
+      : x.t === "sel" ? `<select name="${x.k}">${x.opts.map(([ov, ol]) => `<option value="${ov}"${String(ov) === String(vals[x.k]) ? " selected" : ""}>${esc(ol)}</option>`).join("")}</select>`
+      : `<input name="${x.k}" value="${v}" autocomplete="off"${x.ph ? ` placeholder="${esc(x.ph)}"` : ""}${x.zh ? ' lang="zh"' : ""}>`;
+    return `<label>${esc(x.l)}${inp}${x.h ? `<small>${esc(x.h)}</small>` : ""}</label>`;
+  }).join("") + `<div class="acts">${onDel ? `<button type="button" class="danger" id="fdel">삭제</button>` : ""}<button type="button" id="fcan">취소</button><button class="pri">저장</button></div>`;
+  $("#sheet").hidden = false;
+  const close = () => { $("#sheet").hidden = true; f.innerHTML = ""; };
+  f.onsubmit = e => { e.preventDefault(); const o = {}; fields.forEach(x => o[x.k] = f.elements[x.k].value.trim()); close(); onSave(o); };
+  $("#fcan").onclick = close;
+  if (onDel) $("#fdel").onclick = () => { close(); onDel(); };
+  setTimeout(() => f.querySelector("input,textarea")?.focus(), 50);
+}
+$("#sheet").addEventListener("click", e => { if (e.target.id === "sheet") { $("#sheet").hidden = true; $("#form").innerHTML = ""; } });
+
+function editItem(di, k, isNew) {
+  const d = S.days[di], it = isNew ? { id: uid(), time: "", move: "", place: "", cn: "", tip: "", cost: "", map: "" } : d.items[k];
+  const fields = [
+    ...(d.pool ? [{ k: "move", l: "분류", ph: "맛집, 카페, 관광지…" }] : [{ k: "time", l: "시간", ph: "13:30" }, { k: "move", l: "이동", ph: "🚶 약 10분" }]),
+    { k: "place", l: "장소" },
+    { k: "cn", l: "중국어 표기", zh: true, h: "여러 곳이면 ' / ' 로 나누면 각각 복사 버튼이 생겨요" },
+    { k: "tip", l: "내용 · 팁", t: "area", rows: 7 },
+    ...(d.pool ? [] : [{ k: "cost", l: "예상 비용" }]),
+    { k: "map", l: "지도 링크", t: "area", rows: 3, h: "한 줄에 하나씩 — 이름 뒤에 주소를 붙이면 버튼 이름이 돼요" },
+    { k: "day", l: "어느 날 일정", t: "sel", opts: S.days.map((x, i) => [i, `${x.label} · ${x.theme}`]) }
+  ];
+  sheet(isNew ? "일정 추가" : "일정 수정", fields, { ...it, day: di }, o => {
+    const to = +o.day; delete o.day;
+    Object.assign(it, o);
+    if (isNew) { if (to === di) d.items.push(it); else S.days[to].items.push(it); }
+    else if (to !== di) { d.items.splice(k, 1); S.days[to].items.push(it); toast(`${S.days[to].label}(으)로 옮겼어요`); }
+    commit();
+  }, isNew ? null : () => {
+    d.items.splice(k, 1); commit();
+    toast("삭제했어요", "되돌리기", () => { d.items.splice(k, 0, it); commit(); });
+  });
+}
+
+/* ---------- 클릭 ---------- */
+$("#tabs").addEventListener("click", e => {
+  const b = e.target.closest("[data-tab]"); if (!b) return;
+  tab = b.dataset.tab === "shop" ? "shop" : +b.dataset.tab;
+  try { localStorage.setItem(LS + "-tab", String(tab)); } catch (err) {}
+  render(); window.scrollTo(0, 0);
+});
+$("#edbtn").addEventListener("click", () => { edit = !edit; render(); });
+
+$("#main").addEventListener("click", e => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const act = b.dataset.act, li = b.closest("[data-id]"), id = li?.dataset.id;
+  if (act === "copy") return copy(b.dataset.cn);
+  if (tab === "shop") {
+    const k = S.shop.findIndex(i => i.id === id);
+    if (act === "check") { S.shop[k].done = !S.shop[k].done; commit(); }
+    if (act === "shopdel") { const it = S.shop.splice(k, 1)[0]; commit(); toast("삭제했어요", "되돌리기", () => { S.shop.splice(k, 0, it); commit(); }); }
+    if (act === "shopadd") sheet("살 것 추가", [{ k: "cat", l: "카테고리", ph: "간식" }, { k: "name", l: "아이템" }, { k: "note", l: "메모" }], {}, o => { if (!o.name) return; S.shop.push({ id: uid(), ...o, done: false }); commit(); });
+    return;
+  }
+  const d = S.days[tab], k = d.items.findIndex(i => i.id === id);
+  if (act === "toggle") { open.has(id) ? open.delete(id) : open.add(id); render(); }
+  if (act === "all") { const all = d.items.every(i => open.has(i.id)); d.items.forEach(i => all ? open.delete(i.id) : open.add(i.id)); render(); }
+  if (act === "up" || act === "down") {
+    const j = act === "up" ? k - 1 : k + 1; if (j < 0 || j >= d.items.length) return;
+    [d.items[k], d.items[j]] = [d.items[j], d.items[k]]; commit();
+    requestAnimationFrame(() => document.querySelector(`[data-id="${id}"] [data-act="${act}"]:not(:disabled)`)?.focus());
+  }
+  if (act === "edit") editItem(tab, k, false);
+  if (act === "add") editItem(tab, -1, true);
+  if (act === "sort") { const before = d.items.slice(); d.items.sort((a, b) => mins(a.time) - mins(b.time)); commit(); toast("시간순으로 정렬했어요", "되돌리기", () => { d.items = before; commit(); }); }
+  if (act === "dayedit") sheet("제목 수정", [{ k: "label", l: "이름" }, { k: "theme", l: "테마" }], d, o => { Object.assign(d, o); commit(); });
+});
+
+async function copy(t) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(t); ok = true; } catch (e) {
+    const a = document.createElement("textarea"); a.value = t; a.setAttribute("readonly", ""); a.style.cssText = "position:fixed;opacity:0;top:0";
+    document.body.appendChild(a); a.select(); try { ok = document.execCommand("copy"); } catch (_) {} a.remove();
+  }
+  toast(ok ? `복사했어요 · ${t}` : "복사가 막혀 있어요. 글자를 길게 눌러 복사해 주세요.");
+}
+
+/* ---------- 저장 / 동기화 ---------- */
+function commit() { render(); dirty = true; clearTimeout(timer); timer = setTimeout(push, 600); }
+
+async function push() {
+  if (!API_URL) { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} dirty = false; status("이 기기에만 저장", "warn"); return; }
+  if (saving) { timer = setTimeout(push, 400); return; }
+  saving = true; dirty = false; status("저장 중…");
+  try {
+    const r = await (await fetch(API_URL, { method: "POST", body: JSON.stringify({ base: ver, data: S }) })).json();
+    if (r.ok) { ver = r.version; status("저장됨 " + hhmm(), "ok"); }
+    else if (r.conflict) { S = norm(r.data); ver = r.version; render(); status("최신 내용으로 맞춤", "ok"); toast("동생이 먼저 고친 내용이 있어 최신으로 불러왔어요. 방금 고친 건 한 번 더 해 주세요."); }
+    else throw new Error(r.error || "fail");
+  } catch (e) { dirty = true; status("저장 실패 · 다시 시도 중", "bad"); timer = setTimeout(push, 5000); }
+  finally { saving = false; }
+}
+
+async function pull(first) {
+  if (!first && (saving || dirty || !$("#sheet").hidden || document.hidden)) return;
+  try {
+    const r = await (await fetch(API_URL + (API_URL.includes("?") ? "&" : "?") + "t=" + Date.now())).json();
+    if (r.data == null) { if (first) { S = norm(clone(SEED)); ver = r.version || 0; render(); dirty = true; push(); } return; }
+    if (first || r.version > ver) { S = norm(r.data); ver = r.version; render(); }
+    if (!dirty && !saving) status("최신 · " + hhmm(), "ok");
+  } catch (e) {
+    if (first) { S = norm(clone(SEED)); render(); }
+    status("연결 안 됨", "bad");
+  }
+}
+
+if (API_URL) {
+  pull(true);
+  setInterval(() => pull(false), 15000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) pull(false); });
+} else {
+  let saved = null; try { saved = JSON.parse(localStorage.getItem(LS)); } catch (e) {}
+  S = norm(saved || clone(SEED)); render();
+  status("이 기기에만 저장", "warn");
+  $("#main").insertAdjacentHTML("beforebegin", `<div class="wrap"><p class="banner">아직 공유 저장소(구글 시트)가 연결되지 않았어요. 지금 고친 내용은 이 기기에만 남아요.</p></div>`);
+}
+}
+</script>
+</body>
+</html>
